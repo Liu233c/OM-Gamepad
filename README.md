@@ -1,6 +1,6 @@
 # OM-Gamepad
 
-将 **Osmo Mobile** 云台通过 Windows 原生蓝牙直连电脑，映射为标准 **Xbox 360 虚拟游戏手柄**（.NET 11 Native AOT 单文件，免装运行时）。
+将 **Osmo Mobile** 云台通过 Windows 蓝牙直连电脑，映射为标准 **Xbox 360 虚拟游戏手柄**。
 
 > [!WARNING]
 > **设备兼容性说明**
