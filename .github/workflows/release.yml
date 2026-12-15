@@ -1,0 +1,82 @@
+name: Build & Release (Native AOT)
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-win-x64:
+    name: Build Windows x64 Native AOT
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 11 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+
+      - name: Publish Native AOT single-file binary
+        shell: pwsh
+        run: |
+          dotnet publish OmGamepad.csproj `
+            -c Release `
+            -r win-x64 `
+            -p:PublishAot=true `
+            -p:OptimizationPreference=Size `
+            -p:DebugType=none `
+            -o publish_out
+
+      - name: Prepare release artifacts
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item publish_out/OmGamepad.exe dist/OM-Gamepad-win-x64.exe
+          $hash = (Get-FileHash dist/OM-Gamepad-win-x64.exe -Algorithm SHA256).Hash.ToLower()
+          "$hash  OM-Gamepad-win-x64.exe" | Out-File -Encoding ascii dist/SHA256SUMS.txt
+          Get-ChildItem dist
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: OM-Gamepad-win-x64
+          path: dist/
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $notes = @"
+          ## OM-Gamepad $tag
+
+          将 Osmo Mobile 手持云台通过蓝牙直连 Windows PC，映射为标准 Xbox 360 虚拟游戏手柄（**.NET 11 Native AOT 单文件免运行时版**）。
+
+          > 注：目前仅在 **Osmo Mobile SE** 上完成实机测试。
+
+          ### 使用前准备
+          1. 安装 [ViGEmBus 虚拟手柄驱动](https://github.com/nefarius/ViGEmBus/releases)
+          2. 断开手机与云台的蓝牙连接，确保云台吸上磁吸夹正常开机（可按 ``[S]`` 让电机休眠省电防回弹）
+          3. 下载并运行 ``OM-Gamepad-win-x64.exe``
+
+          ### 默认按键映射（运行中可按 ``[K]`` 自定义）
+          - 物理摇杆 X/Y → Xbox 左摇杆（模拟量）
+          - 变焦滑杆（上/下推）→ Xbox A（推住保持）
+          - 拍摄/录制键 → Xbox LT 左扳机（单击/长按）
+          - 切换键 → Xbox Y（点按）
+          - 后部扳机 → Xbox RT 右扳机（按住保持，毫秒级响应）
+          "@
+          gh release create "$tag" dist/OM-Gamepad-win-x64.exe dist/SHA256SUMS.txt `
+            --title "OM-Gamepad $tag" `
+            --notes "$notes"
